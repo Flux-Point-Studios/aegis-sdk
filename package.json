@@ -63,7 +63,7 @@
   },
   "devDependencies": {
     "@types/node": "20.17.58",
-    "fast-check": "^4.10.2",
+    "fast-check": "^4.11.0",
     "rimraf": "^5.0.0",
     "typescript": "^5.4.0",
     "vitest": "^1.6.0"
