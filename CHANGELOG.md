@@ -1,9 +1,196 @@
 # Changelog
 
+## Unreleased — gen-3 wallet CLI
+
+Additive:
+
+- **The USDCx instance on preview** — `G3_PREVIEW_USDCX` beside `G3_PREVIEW_ADA`,
+  both in `G3_INSTANCES`, with `G3_PREVIEW_FEEDS` naming each preview feed by its
+  pair. An instance now carries its name, unit policy and name, the lovelace each
+  leg carries beside the unit, its Liqwid observer, the ADA/USD feed its unit is
+  priced on, the receipt rates it compiles and its genesis table rows with their
+  reference sheets.
+- **Cover requests** — `g3CoverRequest(instance, ask, wallet, params)` writes the
+  request the API's routes read, its deposit sized by `g3PLegDeposit`.
+  `g3PayoutOf(view)` commits a staked wallet's own address as the payout, so a
+  claim or a cancel's refund lands where the wallet shows it; a wallet with no
+  stake part or a pointer pays the insured key alone. `g3AddressView` reads a
+  bech32 address as the routes name it, and `g3FeedNamed` finds a feed by pair.
+- **A wallet's outputs** — `readWalletOutputs(address, opts)` reads every output at
+  an address from Koios, paging past 1,000 rows, and once the listing runs past 50
+  pages reads the richest rows instead (`koiosRichestRows`) and says it was cut, so
+  a wallet padded with dust still funds from what it holds. `g3FundingFor` takes the
+  richest outputs until they cover a spend and its change, and `g3CollateralOf`
+  the richest UTxO of lovelace alone at 5 ADA or over.
+- **Underwriter offers** — `g3Offer(instance, ask, owner, nowMs, sheets)` writes
+  the offer an ask names, defaulting its depth band by the first row's class and
+  its term band to 7 to 45 days, and refuses one no sale could fill: every cell of
+  its sheet in its bands asks the whole coverage at its load
+  (`ask-reaches-the-cover`). `g3OfferOutput` places it at the book under the
+  owner's stake key, `buildG3OfferPost` has the hosted builder write its post, and
+  `g3PostProblems` judges that post before the wallet signs it. `G3_STARTER` is
+  each preview instance's starter set.
+- **`aegis-book`, the wallet CLI** (`bin`, Node entry) — `whoami`, `quote`, `buy`,
+  `cancel`, `post` and `starter` from a wallet directory on preview or preprod. A
+  buy quotes, signs the reservation with signData, has the API present the sale, judges it with
+  `verifyG3Sale` on Koios' reads and, only with `--submit`, signs, submits and waits
+  for the P-leg it judged to land. `cancel --position TX#IX` prints the buyer's
+  cancel `prepareG3BuyerCancel` builds, its collateral the wallet's own, and with
+  `--submit` signs and submits it; a read of the sale that Koios answers empty is
+  asked again up to `CHAIN_READ_TRIES` times, since its nodes trail one another. A post has the hosted builder write the offer's
+  post and judges it with `g3PostProblems` before signing. It refuses to run beside
+  an environment name that looks like key material, when `AEGIS_NETWORK` names
+  another network, or when Koios reports another network's magic; the Koios token
+  is read from `AEGIS_KOIOS_API_TOKEN`. No transaction bytes are printed.
+  `--no-payout` commits no payout address, so the policy pays the insured key.
+- **`g3SaleFacts`, `decodeG3ReceiptPin`** — a sale's P-leg and legs as its outputs
+  state them, and the receipt a pinned policy's extension names.
+- **`bookPost`** — the POST every Book route shares, exported for routes the SDK
+  has no call for; `compactJson` writes JSON in each object's own key order, as
+  `g3QuoteLine` prints a quote; `G3Quote.answer` holds the API's answer as it came.
+- **`koiosHeaders`** — a Koios read sends `KoiosReadOptions.token` as a bearer.
+- **The Node entry, `@fluxpointstudios/aegis-sdk/node`** — `walletDirSigner` (until
+  now `examples/wallet-dir-signer.ts`) and `openWalletDir`, a CIP-30-shaped signer
+  over a directory holding public.json and mnemonic.txt. Its signData answers and
+  body witnesses equal the Python wallet signer's byte for byte.
+- **Unit instances and pinned sales in `verifyG3Sale`** — a sale of the USDCx
+  instance is judged on its own charges: `g3Charges(premium, instance, params,
+  fx, deposit)` prices the fee in the unit beside its output's min-UTxO and the
+  donation in lovelace at the ADA/USD reading `g3FxReading` finds among the
+  sale's references. The buyer may lose the unit up to those charges and no
+  other asset. A pinned sale must run the instance's Liqwid observer once at a
+  zero withdrawal and an unpinned one never (`liqwid-observer-not-the-pin`), and
+  the P-leg's extension must hold the request's pin.
+- **`phase-one/script-without-a-source`** — `verifyG3Sale` refuses a sale that
+  spends, mints or withdraws at a script no input or reference input carries.
+- **The buyer's cancel** — `prepareG3BuyerCancel({ instance, position, wallet,
+  koios, tipMs?, params? })` reads the position from the sale that wrote it and
+  the publisher's standing reading of its feed from Koios, builds the unsigned
+  BuyerCancel (the refund less the 10% cancellation fee to the payee in the
+  instance's unit, each leg home less its own refund, the markers burned),
+  judges it with the pre-sign mirror and has Koios's Ogmios evaluate it. It
+  refuses with the Python CLI's codes and details, and its bytes and printed
+  summary are the CLI's byte for byte (`g3_cancel_vectors.json`). Its parts are
+  exported: `readG3Position`, `readG3Reading` / `g3StandingReading`,
+  `buildG3BuyerCancel`, `g3CancelSummary`, `g3CancelRefund` and
+  `g3BuyerCancelProblems`, the mirror of `settlement_problems` for a cancel.
+- **Koios calls** — `koiosTipMs`, `koiosProtocolParams`, `koiosRows`,
+  `koiosEvaluateTransaction` (Ogmios v6 or v5, read by `evaluationUnits`) and
+  `koiosSubmitTransaction`, which sends raw CBOR through a `BinaryFetch`.
+
+Changed:
+
+- `G3CoverRequest.pin` takes a `G3ReceiptPin` and `payout_address` a
+  `G3AddressView`, each or null; `g3PolicyDatum` writes them into the payout
+  address and the extension, and `verifyG3Sale` holds the P-leg's payout to the
+  request's.
+- `G3Instance` gains required fields (above); a caller building its own instance
+  must supply them.
+- A Book route's refusal carries the code its answer names, else
+  `refused-<status>`, with the answer's detail, or the first 500 characters of an
+  answer that is not JSON.
+- `@noble/curves`, `@noble/hashes` and `@scure/bip39` are dependencies, read only
+  by the Node entry; the main entry still imports none of them.
+- `verifyG3Sale` no longer throws for an instance other than ADA; `g3Donation`
+  takes the ADA/USD reading as an optional third argument (1 by default, the
+  ADA instance's) and throws for one of zero or below, which `g3FxReading`
+  never returns.
+
 ## Unreleased — N2 event-class cover
 
 Additive (no breaking changes):
 
+- **Chain facts per network** — `CHAIN_FACTS` records each network's magic
+  (preview 2), address network id, Shelley slot origin (preview 1666656000 s)
+  and public Koios; `slotToPosixMs` / `posixMsToSlot` convert a slot and the
+  POSIX milliseconds a script reads its validity bound as.
+- **`bech32Address` / `decodeBech32Address`** — the CIP-19 base and enterprise
+  address codec for any key or script payment and stake credential.
+- **`decodePlutusData`** — reads any Plutus Data another protocol writes:
+  bignums, chunked bytestrings, maps, and constructors under every tag form.
+- **FluidTokens V4 loans** — `readFluidLoans(borrowerAddress, { network })` finds
+  a borrower's live loans at the pinned suite's loan script under their stake
+  credential; `decodeFluidLoanDatum` reads the 17-field LoanDatum (debt,
+  collateral, liquidation line, repayment mode, lendDate); `remainingDebt`
+  mirrors the protocol's perpetual-loan debt and reproduces the remainingDebt
+  preview's liquidations asserted on chain.
+- **RH1 cover of a loan** — `rh1CoverParams(loan, { startMs, termDays })` sizes
+  cover at the loan's debt, for a 1-180 day term, triggered by its liquidation,
+  and reports how far the loan stands from its line; `coverFluidLoan(loanRef,
+  opts)` reads the loan by its UTxO and returns the typed `FluidCoverRequest` a
+  gen-3 Book sale on the RH1 row is built from. A loan that can be claimed for
+  lateness, owes a token other than ADA, or has no liquidation line is refused
+  with `LOAN_NOT_COVERABLE`.
+- **FluidTokens V4 pools and borrows** — the Plutus Data of an open-pool and a
+  borrow from it, as the protocol's validators rebuild them: `fluidPoolDatum`
+  (a permissionless pool lending ADA against ADA at `FluidPoolTerms`;
+  `FLUID_PREVIEW_ADA_TERMS` are FluidTokens' own preview terms),
+  `fluidPoolNftName`, `fluidLoanDatum` (the LoanDatum a borrow from that pool
+  locks), `fluidLoanId`, the pool mint, pool withdraw, loan mint, bond and
+  borrow-action redeemers, `fluidRedeemerPosition` (where the ledger orders the
+  redeemer the loan mint points at) and `fluidDraftUnits`.
+  `fluidBorrowGuards(pool, { principal, collateral, validFromMs, validToMs })`
+  makes a borrow's whole-transaction checks that size no output: a validity
+  range of at most `FLUID_MAX_VALIDITY_MS`, a positive principal, a pool
+  lending ADA against ADA at a static ratio, and collateral at the pool's
+  minCollateral ratio; it returns the collateral the pool asks. Choosing
+  inputs, balancing and signing stay the caller's, as does leaving the pool
+  at its min-UTxO, which sizes an output this SDK does not encode.
+- **Conway transactions** — `decodeTransaction` reads a signed or unsigned
+  transaction (inputs, outputs with inline datums and script references,
+  withdrawals, mint, validity, collateral, required signers, reference inputs,
+  the key-22 treasury donation, redeemers and vkey witnesses) and names it by
+  the hash of its body's own bytes; `spliceVkeyWitnesses` adds a CIP-30
+  `signTx` answer without touching the body; `encodeTransaction` writes a
+  `TxDraft` back; `scriptDataHash`, `minFee` (Conway's size, execution and
+  tiered reference-script fees), `minUtxo` and `requiredCollateral` price it;
+  `protocolParamsFromCli` reads `cardano-cli` protocol-parameter JSON with
+  decimal prices as exact fractions. The first preview gen-3 Book sale
+  (cf447ae7) decodes, re-encodes byte for byte and prices at the fee and
+  min-UTxO it landed with.
+- **Borrow and buy cover in one transaction** —
+  `composeFluidBorrowWithCover` writes one unsigned transaction that borrows
+  from a FluidTokens V4 pool and underwrites gen-3 Book cover in it, balanced
+  on one change output at the ledger's fee and collateral. The borrow's four
+  outputs stand first, where its scripts look for them, and every index the
+  Underwrite names follows them; the loan and both bonds are named by the
+  hash of the pool input; the Treasury's cut goes to the accrual script,
+  since the position validator counts the body's donation only when its pair
+  is the whole mint. Against recorded preview state, every FluidTokens
+  borrow script and the gen-3 Underwrite evaluate within budget under
+  `aiken tx simulate`.
+- **`examples/fluid-borrow-with-cover.ts`** — the composer end to end on
+  preview, dry run by default, with `examples/wallet-dir-signer.ts`, a
+  CIP-30-shaped signer over a wallet directory whose CIP-1852 keys and
+  `signData` answers match pycardano's.
+- **Gen-3 Book cover from the buyer's wallet** — `quoteG3Cover`,
+  `prepareG3Cover` and `submitG3Sale` call the Aegis API's
+  `/api/book/g3/{quote,prepare,submit}` routes, keeping each refusal's route
+  code on a `BookRefusal`; `g3RequestHash` and `g3ReservationPayload` write
+  the request and the reservation text the insured's wallet signs with CIP-30
+  `signData`, byte for byte as the API hashes them. `verifyG3Sale` judges the
+  presented bytes against the buyer's own chain reads before anything is
+  signed, naming every departure: the P-leg against the request (insured
+  key, feed, class, strike, coverage, term, payout), the markers of the spent
+  Head, the core pins, the legs, the buyer's outflow against the quote, the
+  collateral, anything foreign (script inputs, signers, withdrawals,
+  certificates, mints), the window against the referenced reading, the
+  protocol fee, the Treasury donation, the network, and phase one (balance,
+  fee, min-UTxO, size, units, collateral). The first preview sale passes,
+  and silencing any one of its 57 conditions lets a one-field mutant of
+  that sale through.
+  `g3PLegDeposit`, `g3ProtocolFee`, `g3Donation`, `g3DepthBps`,
+  `g3SheetCell` and `g3LegPremium` size and price a sale as the validator
+  does; `G3_PREVIEW_ADA` is the preview ADA instance.
+- **Chain reads** — `readResolvedOutputs` reads every output a transaction
+  names from Koios; `addressBytes` / `addressHex` convert between bech32 and
+  output address bytes; `outRefDigest` is the out-ref hash a FluidTokens loan
+  and a gen-3 position are named by.
+- **`FluidV4Suite`** also carries the pool policy, pool spend script, borrow
+  action script and both bond policies its config names.
+- **`encodePlutusData`** — writes Plutus Data with definite lengths, a bignum
+  past a machine word, and a constructor under tags 121-127, 1280-1400 or 102;
+  `decodePlutusData` reads back every value it writes.
 - **Zero-premium-cover enrollment addresses** — `hybridStakeAddress(paymentVkh,
   stakeScriptHashHex, network)` encodes the CIP-19 type-2 base address
   (key payment + SCRIPT stake) the enrollment places principal at, and
@@ -35,6 +222,34 @@ Additive (no breaking changes):
   re-export of `quoteBarrier` (a binary liquidation event is a barrier struck at
   the liquidation level; the floor table is asset-independent) — **no separate
   `quoteEvent` model** to maintain.
+
+Changed:
+
+- **`Network` takes `'preview'`.** The public `Network` union is
+  `'mainnet' | 'preprod' | 'preview'`. Code that switches exhaustively on a
+  `Network` fails to typecheck until it handles `'preview'`, as does a
+  `Record<Network, T>` it fills without a `preview` entry. `aegisBindings`
+  takes `'mainnet' | 'preprod'`, so a value typed `Network` no longer passes
+  to it; called from untyped code with any other network, it throws
+  `InputError` with code `INVALID_INPUT` and message
+  `there is no Aegis deployment on <network>` instead of returning preprod's
+  bindings.
+- **Hex input must be hex digits.** Given a hex string holding a character
+  that is not a hex digit, `readGenericData` (so `decodeFearDatum` and
+  `decodeEventDatum`) and `decodePlutusData` (so `decodeFluidSuite` and
+  `decodeFluidLoanDatum`) now throw `InputError` with code `INVALID_INPUT` and
+  message `GenericData hex holds a character that is no hex digit`, before any
+  CBOR is read. They used to turn each two-character pair into the byte
+  `parseInt(pair, 16)` gave and decode that: a pair opening with a non-hex
+  character became `00`, a digit then a non-hex character became that digit
+  alone (`1g` became `01`), and a sign or a space was honoured (`-1` became
+  `ff`, ` 1` became `01`). A corrupted datum could so decode to another value,
+  or fail later with a CBOR error. A `Uint8Array`, and hex of digits alone in
+  either case, read as before.
+- **`rh1CoverParams` floors `distanceBps` for a line of either sign.** When
+  the loan's lTV or the collateral price passed in is negative, the line it
+  divides by is negative, and the quotient used to come out wrong; it is now
+  the floor the field documents. Positive lines read as before.
 
 ## 1.0.5-v4.0 — crashShieldFeedFor underlying-ticker helper (2026-06-24)
 

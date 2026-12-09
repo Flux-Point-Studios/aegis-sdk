@@ -64,8 +64,14 @@ export {
   scriptPayoutTarget,
   hybridStakeAddress,
   scriptStakeAddress,
+  bech32Address,
+  decodeBech32Address,
+  addressBytes,
+  addressHex,
 } from './address';
-export type { Network } from './address';
+export type { Network, DecodedAddress } from './address';
+export { CHAIN_FACTS, slotToPosixMs, posixMsToSlot } from './networks';
+export type { ChainFacts } from './networks';
 
 // ---------------------------------------------------------------------------
 // Treasury-donation sweep (Phase 4 decouple) — the periodic key-witnessed tx
@@ -163,6 +169,252 @@ export {
 export type { EventReading, BuildEventUnderwritePartsParams } from './event';
 export { readGenericData } from './generic_data';
 export type { GenericData } from './generic_data';
+export { decodePlutusData, encodePlutusData, outRefDigest } from './plutus_data';
+export type { PlutusData, PlutusConstr, PlutusMap } from './plutus_data';
+
+// ---------------------------------------------------------------------------
+// FluidTokens V4 loans and the RH1 cover a loan asks for: liquidation cover of
+// its ADA debt, sold by the gen-3 Book's RH1 row.
+// ---------------------------------------------------------------------------
+export {
+  FLUID_V4_CONFIG_POLICY,
+  RH1_MIN_TERM_DAYS,
+  RH1_MAX_TERM_DAYS,
+  decodeFluidSuite,
+  decodeFluidLoanDatum,
+  remainingDebt,
+  readFluidSuite,
+  readFluidLoans,
+  readFluidLoan,
+  rh1CoverParams,
+  coverFluidLoan,
+} from './fluid_v4';
+export type {
+  FluidV4Suite,
+  FluidAsset,
+  FluidCollateral,
+  FluidLiquidation,
+  FluidRepayment,
+  FluidLoanDatum,
+  FluidLoan,
+  FluidReadOptions,
+  Rational,
+  Rh1CoverOptions,
+  Rh1Trigger,
+  Rh1CoverParams,
+  FluidCoverRequest,
+} from './fluid_v4';
+
+// ---------------------------------------------------------------------------
+// FluidTokens V4 pools and borrows: the datums and redeemers an open-pool and a
+// borrow carry, as the protocol's validators rebuild them.
+// ---------------------------------------------------------------------------
+export {
+  FLUID_NO_PERMISSIONED_CONDITION,
+  FLUID_NO_ORACLE,
+  FLUID_MAX_VALIDITY_MS,
+  FLUID_POOL_SPEND_REDEEMER,
+  FLUID_LENDER_BOND_DATUM,
+  FLUID_PREVIEW_ADA_TERMS,
+  fluidLoanId,
+  fluidPoolNftName,
+  fluidPoolDatum,
+  fluidLoanDatum,
+  fluidPoolMintRedeemer,
+  fluidPoolWithdrawRedeemer,
+  fluidLoanMintRedeemer,
+  fluidBondRedeemer,
+  fluidBorrowRedeemer,
+  fluidRedeemerPosition,
+  fluidDraftUnits,
+  fluidBorrowGuards,
+} from './fluid_v4_borrow';
+export type {
+  FluidPoolTerms,
+  FluidBorrowRedeemerParams,
+  FluidRedeemerKey,
+  FluidRedeemerUnits,
+} from './fluid_v4_borrow';
+
+// ---------------------------------------------------------------------------
+// Conway transactions: decode, write, witness and price.
+// ---------------------------------------------------------------------------
+export {
+  decodeTransaction,
+  transactionId,
+  spliceVkeyWitnesses,
+  txViewOf,
+  encodeTransaction,
+  draftId,
+  scriptDataHash,
+  ledgerSize,
+  refScriptFee,
+  executionFee,
+  minFee,
+  minUtxo,
+  requiredCollateral,
+  protocolParamsFromCli,
+} from './tx';
+export type {
+  Assets,
+  TxDatum,
+  TxOutput,
+  StakeCredential,
+  Withdrawal,
+  RedeemerPurpose,
+  TxRedeemer,
+  TxDraft,
+  DecodedTransaction,
+  ProtocolParams,
+} from './tx';
+
+// ---------------------------------------------------------------------------
+// Gen-3 Sovereign Book cover bought from the buyer's own wallet: the request,
+// the reservation the wallet signs, the API calls, and the judgement of the
+// presented sale before it is signed.
+// ---------------------------------------------------------------------------
+export {
+  G3_PREVIEW_ADA,
+  G3_PREVIEW_USDCX,
+  G3_PREVIEW_FEEDS,
+  G3_INSTANCES,
+  G3_BARRIER,
+  G3_DEPEG,
+  G3_QUOTE_VALIDITY_MS,
+  G3_MAX_UNDERWRITE_SPAN_MS,
+  G3_MAX_SPOT_AGE_MS,
+  G3_MIN_LEG_LOVELACE,
+  BookRefusal,
+  canonicalJson,
+  bookPost,
+  maxFee,
+  ledgerPhaseOne,
+  compactJson,
+  g3RequestHash,
+  g3ReservationPayload,
+  quoteG3Cover,
+  prepareG3Cover,
+  submitG3Sale,
+  g3Digest,
+  g3DigestDatum,
+  g3PolicyDatum,
+  g3AddressData,
+  g3ReceiptPinCbor,
+  decodeG3PolicyDatum,
+  decodeG3ReceiptPin,
+  g3SaleFacts,
+  decodeG3LegDatum,
+  decodeFeedReading,
+  resolvedOutputsFromKoios,
+  readResolvedOutputs,
+  outputsNamedBy,
+  g3PLegDeposit,
+  g3ProtocolFee,
+  g3Donation,
+  g3Charges,
+  g3FxReading,
+  g3DepthBps,
+  g3SheetCell,
+  g3LegPremium,
+  verifyG3Sale,
+} from './book';
+export type {
+  G3Instance,
+  G3RateSource,
+  G3TableRow,
+  G3ReceiptPin,
+  G3AddressView,
+  G3Credential,
+  G3CoverRequest,
+  G3Quote,
+  G3Prepared,
+  DataSignature,
+  BookApiOptions,
+  G3PolicyTerms,
+  G3Charges,
+  G3PolicyDatum,
+  G3SaleFacts,
+  G3LegDatum,
+  FeedReading,
+  ResolvedOutput,
+  G3SaleProblem,
+  VerifyG3SaleInput,
+} from './book';
+export { G3_CLASSES, g3AddressView, g3PayoutOf, g3FeedNamed, g3CoverRequest, g3QuoteLine } from './book_buyer';
+export type { G3CoverAsk, G3CoverWallet } from './book_buyer';
+export {
+  KOIOS_PAGE_ROWS,
+  KOIOS_MAX_PAGES,
+  KOIOS_UTXO_BATCH,
+  G3_CHANGE_RESERVE,
+  G3_COLLATERAL_FLOOR,
+  koiosRichestRows,
+  readWalletOutputs,
+  heldBy,
+  g3FundingFor,
+  g3CollateralOf,
+} from './book_wallet';
+export type { WalletListing, WalletListingOptions } from './book_wallet';
+export {
+  G3_TERM_DAYS,
+  G3_DEPTH_BPS,
+  G3_DEPEG_DEPTH_BPS,
+  G3_EVENT_DEPTH_BPS,
+  G3_OFFER_LIFE_DAYS,
+  G3_MIN_FILL_UNITS,
+  G3_TOKEN_OFFER_ADA,
+  G3_OFFER_BUILD_PATH,
+  G3_STARTER,
+  g3Offer,
+  g3OfferDatum,
+  g3OfferOutput,
+  g3OfferAddress,
+  g3OfferSummary,
+  g3SheetCells,
+  buildG3OfferPost,
+  g3PostProblems,
+} from './book_offer';
+export type { G3OfferAsk, G3OfferFields, G3Offer, G3OfferPost } from './book_offer';
+export {
+  G3_CANCEL_FEE_BPS,
+  G3_CANCEL_WINDOW_MS,
+  g3CancelRefund,
+  readG3Position,
+  readG3Reading,
+  g3StandingReading,
+  buildG3BuyerCancel,
+  g3CancelSummary,
+  g3BuyerCancelProblems,
+  prepareG3BuyerCancel,
+} from './book_cancel';
+export type {
+  G3Position,
+  G3PositionOutput,
+  G3StandingReading,
+  G3CancelSummary,
+  G3SettlementProblem,
+  G3BuyerCancelPlan,
+  G3BuyerCancelRequest,
+  G3PreparedCancel,
+} from './book_cancel';
+export {
+  koiosUtxos,
+  koiosRows,
+  koiosHeaders,
+  koiosTipMs,
+  koiosProtocolParams,
+  evaluationUnits,
+  koiosEvaluateTransaction,
+  koiosSubmitTransaction,
+} from './koios';
+export type { KoiosReadOptions, KoiosSubmitOptions, BinaryFetch, KoiosUtxo, KoiosAsset, EvaluatedUnits } from './koios';
+
+// ---------------------------------------------------------------------------
+// One transaction that borrows from a FluidTokens V4 pool and buys gen-3 Book
+// cover on the loan it creates.
+// ---------------------------------------------------------------------------
+export { composeFluidBorrowWithCover } from './fluid_cover';
+export type { FluidCoverPlan, FluidCoverTx, G3LegPlan } from './fluid_cover';
 
 // ---------------------------------------------------------------------------
 // Named oracle-feed registry (mainnet + preprod, network-aware lookup).
