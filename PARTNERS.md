@@ -1,5 +1,9 @@
 # Integrating Aegis insurance — partner guide
 
+> **This guide covers the pooled generation** (npm releases up to `1.0.5-v4.0`),
+> which sells no new cover. New integrations use the Sovereign Book client:
+> start from the [README](./README.md) and `src/book.ts`.
+
 Add one-click liquidation/depeg insurance to your protocol's loan or CDP setup
 flow. The Aegis pool funds the coverage; your user pays only a premium (plus a
 tiny treasury donation + tx fees). Because Cardano is eUTxO, you can open the
