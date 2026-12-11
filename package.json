@@ -1,6 +1,6 @@
 {
   "name": "@fluxpointstudios/aegis-sdk",
-  "version": "1.0.5-v4.0",
+  "version": "1.1.0",
   "description": "TypeScript client for the Aegis Sovereign Book on Cardano: cover requests, quotes, sale verification, underwriter offers and cancels. The main entry has zero runtime dependencies; the Node entry (wallet-directory signer and CLI) uses @noble and @scure.",
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.js",
@@ -51,6 +51,7 @@
   "files": [
     "dist/",
     "src/",
+    "!src/__tests__/",
     "examples/",
     "README.md",
     "PARTNERS.md",
