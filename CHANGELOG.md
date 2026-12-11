@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased — gen-3 wallet CLI
+## 1.1.0 — Sovereign Book client (2026-12-11)
+
+The Book client, its wallet CLI and event-class cover. Additive against 1.0.5-v4.0:
+the changes listed below touch Book types that no earlier release shipped.
+
+### Gen-3 wallet CLI
 
 Additive:
 
@@ -96,7 +101,7 @@ Changed:
   ADA instance's) and throws for one of zero or below, which `g3FxReading`
   never returns.
 
-## Unreleased — N2 event-class cover
+### N2 event-class cover
 
 Additive (no breaking changes):
 

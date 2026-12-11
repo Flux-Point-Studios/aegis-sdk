@@ -24,12 +24,11 @@ Full documentation: [docs.fluxpointstudios.com/aegis](https://docs.fluxpointstud
 
 - The Book client targets **preview**: the ADA instance (`G3_PREVIEW_ADA`) and
   the USDCx instance (`G3_PREVIEW_USDCX`), listed in `G3_INSTANCES`.
-- The npm release `1.0.5-v4.0` is the earlier pooled generation and carries none
-  of the Book client. Until the next release, build from source:
+- The Book client ships from `1.1.0`. Releases up to `1.0.5-v4.0` carry only the
+  pooled generation.
 
 ```bash
-git clone https://github.com/Flux-Point-Studios/aegis-sdk.git
-cd aegis-sdk && npm ci && npm run build
+npm install @fluxpointstudios/aegis-sdk
 ```
 
 ## Buy cover from a CIP-30 wallet
