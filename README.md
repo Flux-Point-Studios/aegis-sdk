@@ -1,193 +1,177 @@
 # @fluxpointstudios/aegis-sdk
 
 [![npm](https://img.shields.io/npm/v/@fluxpointstudios/aegis-sdk)](https://www.npmjs.com/package/@fluxpointstudios/aegis-sdk)
-[![CI](https://github.com/Flux-Point-Studios/aegis-sdk/actions/workflows/ci.yml/badge.svg)](https://github.com/Flux-Point-Studios/aegis-sdk/actions/workflows/ci.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 [![runtime deps: 0](https://img.shields.io/badge/runtime%20deps-0-brightgreen.svg)](./package.json)
 
-Aegis is parametric insurance for Cardano DeFi: pool-funded cover against
-liquidations (loans, CDPs), price-crash barriers, stablecoin depegs, and
-protocol events. This SDK lets a partner protocol embed a **one-click "add
-insurance"** step into its own loan/CDP setup flow — composing an Aegis
-underwrite into the **same transaction** the user already signs.
+Aegis is parametric cover for Cardano DeFi, sold from the **Sovereign Book**.
+Underwriters post offers backed by their own capital. A buyer picks a feed, a
+strike, a coverage amount and a term, and the Book fills the cover from the
+cheapest offers that can carry it. The payout is the coverage amount, fixed and
+fully funded at sale, paid in full when the feed reaches the strike within the
+term. The premium goes to the underwriters.
 
-**Zero runtime dependencies.** The SDK builds policy datums, mirrors the
-on-chain premium floor, and produces the exact transaction *parts* you splice
-into your own builder (MeshJS, Lucid, cardano-cli). It never touches a wallet
-or the chain and never builds or signs a transaction for you.
+This SDK is the Book's TypeScript client. It writes a cover request, asks the
+Aegis API for a quote and a sale, and checks the sale against the buyer's own
+reads of the chain before the wallet signs anything. It also writes an
+underwriter's offers and a buyer's cancel. The main entry has zero runtime
+dependencies; the `./node` entry adds a wallet-directory signer and the
+`aegis-book` CLI.
+
+Full documentation: [docs.fluxpointstudios.com/aegis](https://docs.fluxpointstudios.com/aegis).
+
+## Status
+
+- The Book client targets **preview**: the ADA instance (`G3_PREVIEW_ADA`) and
+  the USDCx instance (`G3_PREVIEW_USDCX`), listed in `G3_INSTANCES`.
+- The npm release `1.0.5-v4.0` is the earlier pooled generation and carries none
+  of the Book client. Until the next release, build from source:
 
 ```bash
-npm install @fluxpointstudios/aegis-sdk
+git clone https://github.com/Flux-Point-Studios/aegis-sdk.git
+cd aegis-sdk && npm ci && npm run build
 ```
 
-## Two things you'll use
-
-### 1. Verify a quote (will the chain accept this policy?)
-
-```ts
-import { quoteForPosition } from '@fluxpointstudios/aegis-sdk';
-
-const verdict = quoteForPosition({
-  riskClass: 'Barrier',
-  coverageLovelace: 200_000_000n,   // 200 ADA cover
-  strikePriceScaled: 600_000n,      // $0.60 strike (1e6-scaled)
-  spotPriceScaled: 800_000n,        // $0.80 spot
-  durationDays: 30,
-  premiumLovelace: 80_196_647n,     // from the Aegis API /quote
-});
-// → { insurable, reason, dBps, tDays, floorBps, floorLovelace, premiumClearsFloor }
-```
-
-A fail-fast verdict that mirrors the validator's integer floor + insurability
-gates (min-strike distance, dead-zone, premium<coverage, peg band), so a
-below-floor or dead-zone policy is rejected up front with a named reason
-instead of an opaque on-chain failure.
-
-### 2. Compose a pool-funded underwrite into your transaction
-
-```ts
-import { aegisBindings, buildUnderwriteParts, decodePoolDatum, hexToBytes } from '@fluxpointstudios/aegis-sdk';
-
-const parts = buildUnderwriteParts({
-  bindings: aegisBindings('mainnet'),
-  pool: { utxoRef, lovelace, datum: decodePoolDatum(hexToBytes(poolDatumHex)) },
-  insuredPkh, strikePriceScaled, spotPriceScaled, coverageLovelace, premiumLovelace,
-  durationDays, oraclePolicyId, riskClass: 'Barrier',
-});
-// parts: policyOutput, poolOutput, teamOutput, partnerOutput, mint,
-//        poolRedeemerCbor, treasuryDonationLovelace, references, validity
-```
-
-`buildUnderwriteParts` throws a named reason if the policy can't be validly
-built (floor, dead-zone, pool can't cover, concentration cap, ratio).
-
-### 3. Coverage Vault: add / remove liquidity (T2)
-
-```ts
-import { aegisBindings, buildAddLiquidityParts, buildRemoveLiquidityParts, decodePoolDatum, hexToBytes } from '@fluxpointstudios/aegis-sdk';
-
-const pool = { utxoRef, lovelace, datum: decodePoolDatum(hexToBytes(poolDatumHex)) };
-
-// Deposit ADA → receive aLP. lpMinted is validator-exact (favours the pool).
-const add = buildAddLiquidityParts({ bindings: aegisBindings('mainnet'), pool, providerPkh, depositLovelace });
-// add: poolOutput, providerOutput (aLP receipt), mint (+aLP MintLP),
-//      poolRedeemerCbor (AddLiquidity), lpRedeemerCbor (MintLP), references, lpMinted
-
-// Burn aLP → receive proportional ADA. Throws PoolError if it would impair coverage.
-const rem = buildRemoveLiquidityParts({ bindings: aegisBindings('mainnet'), pool, providerPkh, lpTokensToBurn });
-// rem: poolOutput, providerOutput (returned ADA), mint (−aLP BurnLP),
-//      poolRedeemerCbor (RemoveLiquidity), lpRedeemerCbor (BurnLP), references, withdrawnLovelace
-```
-
-Like `buildUnderwriteParts`, both gate first and throw a named
-`InputError`/`PoolError` (non-positive amount, dust-floors-to-zero,
-burn exceeds supply, **solvency**: a withdrawal that pushes `activeCoverage`
-above the remaining `totalLiquidity`) rather than emit parts that fail on
-chain. `calculateLpMint` / `calculateWithdrawal` expose the raw validator math.
-
-### 4. Read the on-chain AEGIS/FEAR index (T7)
-
-```ts
-import { decodeFearDatum, classifyFear } from '@fluxpointstudios/aegis-sdk';
-
-// `rawDatumHex` is the inline datum of the fear-feed UTxO (read via CIP-31).
-const fear = decodeFearDatum(rawDatumHex);
-// → { fearIndex: 75, fearScaled: 75_000_000n, createdMs, expiryMs, band: 'High Fear' }
-
-classifyFear(42); // → 'Moderate'
-```
-
-The AEGIS/FEAR index is a 0-100 fear gauge (a VIX analogue) computed from Aegis
-insurance demand and **published on chain** as a Charli3-compatible GenericData
-datum, consumable by any Cardano protocol via a CIP-31 reference input. The
-0-100 compute stays API-side (`/api/fear-index`); `decodeFearDatum` reads the
-published datum bytes back (zero deps), and `classifyFear` maps the score to its
-band (`<16` Extreme Calm · `<31` Low Fear · `<51` Moderate · `<71` Elevated ·
-`<86` High Fear · else Extreme Fear).
-
-### 5. Event-class cover: underwrite a binary liquidation event (N2)
+## Buy cover from a CIP-30 wallet
 
 ```ts
 import {
-  buildEventUnderwriteParts,
-  decodeEventDatum,
-  isTriggered,
+  G3_PREVIEW_ADA,
+  bytesToHex,
+  decodeTransaction,
+  g3AddressView,
+  g3CollateralOf,
+  g3CoverRequest,
+  g3FundingFor,
+  g3PayoutOf,
+  g3ReservationPayload,
+  koiosProtocolParams,
+  outputsNamedBy,
+  prepareG3Cover,
+  quoteG3Cover,
+  readResolvedOutputs,
+  readWalletOutputs,
+  submitG3Sale,
+  verifyG3Sale,
 } from '@fluxpointstudios/aegis-sdk';
 
-// Compose: event cover is a Barrier underwrite bound to an EVENT_SLOT feed —
-// no new risk class. The wrapper defaults riskClass:'Barrier' and resolves the
-// feed NFT for you (pass a symbol or a raw 28-byte oracle NFT policy id).
-const parts = buildEventUnderwriteParts({
-  bindings, pool, insuredPkh,
-  strikePriceScaled, spotPriceScaled, coverageLovelace, premiumLovelace,
-  durationDays: 30,
-  eventFeed: 'EVENT_SLOT_1', // defaults to EVENT_SLOT_1
-});
+const inst = G3_PREVIEW_ADA;
+const api = { baseUrl: AEGIS_API };
+const koios = { network: 'preview' as const };
+const params = await koiosProtocolParams(koios);
 
-// Settle: read the live EVENT_SLOT feed datum and test value <= strike.
-const ev = decodeEventDatum(rawEventDatumHex); // { value, createdMs, expiryMs }
-isTriggered(ev.value);      // value 0 (liquidated) ≤ 0 → true
-isTriggered(ev.value, 0n);  // explicit strike; binary feeds are struck at 0
+// The wallet: its bech32 address, its outputs and a collateral UTxO of lovelace alone.
+const view = g3AddressView(address);
+const { outputs } = await readWalletOutputs(address, koios);
+const collateral = g3CollateralOf(outputs);
+
+// 1. The request: a barrier at $0.30 on ADA/USD, 50 ADA of cover for 7 days.
+let request = g3CoverRequest(inst,
+  { feed: 'ADA/USD', class: 'barrier', strike: 300_000n, coverage: 50n, termDays: 7n, pin: false },
+  { insured: (view.payment as { key: string }).key, payout: g3PayoutOf(view), funding: [collateral], collateral },
+  params);
+
+// 2. The quote. It reserves nothing and refuses cover the Book cannot sell whole.
+const quote = await quoteG3Cover(api, inst, request);
+
+// 3. Fund it, and sign the reservation with CIP-30 signData.
+const funding = g3FundingFor(outputs, quote.needs.lovelace + quote.needs.unit, {}, new Set([collateral]));
+request = { ...request, premium: quote.premium, funding: Object.keys(funding).sort() };
+const payload = bytesToHex(new TextEncoder().encode(g3ReservationPayload(request)));
+const signature = await wallet.signData(await wallet.getChangeAddress(), payload);
+const prepared = await prepareG3Cover(api, inst, request, { [request.insured]: signature });
+
+// 4. Judge the presented sale on your own chain reads before signing it.
+const resolved = await readResolvedOutputs(outputsNamedBy(decodeTransaction(prepared.cbor)), koios);
+const problems = verifyG3Sale({ tx: prepared.cbor, request, quote, instance: inst, resolved, params });
+if (problems.length) throw new Error(problems.map((p) => `${p.code}: ${p.detail}`).join('; '));
+
+// 5. Sign and submit.
+const txId = await submitG3Sale(api, inst, prepared, await wallet.signTx(prepared.cbor, false));
 ```
 
-An EVENT_SLOT feed is a bespoke oracle provisioned per integration that publishes
-a **binary alive/liquidated value** for one market's liquidation event — in the
-**same Charli3 GenericData wire form** the FEAR gauge and the price oracle use
-(`Tag 121([Tag 123([{0: value, 1: created, 2: expiry}])])`), so there is **no new
-datum format and no new risk class**. An event policy is a `Barrier` underwrite
-(`references.oracleRequired = true`) bound to the EVENT_SLOT NFT; the validator
-settles it against that oracle ref input exactly as it does a price barrier.
-`decodeEventDatum` is the event-typed twin of `decodeFearDatum` (both share one
-GenericData reader), and `isTriggered(value, strike)` is the `value ≤ strike`
-settlement predicate. Event **pricing reuses the barrier quote** — `quoteEventCover`
-is a documented re-export of `quoteBarrier`.
+Strikes are the feed's integer price as its readings carry it: USD prices are
+1e6-scaled (`$0.30` is `300_000n`). Coverage is in whole units of the
+instance's unit (ADA or USDCx). For the USDCx instance, fund the unit as a
+token: `g3FundingFor(outputs, quote.needs.lovelace, { [inst.unit]: quote.needs.unit }, …)`.
 
-### Borrow and cover in one transaction
+`verifyG3Sale` returns an empty list when every check holds. Each problem names
+the check it failed: a sale whose terms differ from the quote, a P-leg away from
+the position, another insured, a buyer outflow above the sale, a short protocol
+fee, a foreign script purpose or a window off the quote is refused before the
+wallet sees it.
 
-`composeFluidBorrowWithCover` puts a FluidTokens V4 borrow and a gen-3 Book
-Underwrite on the loan it creates into one transaction, one signature, one fee.
-Before a buyer signs a sale the Aegis API presents, `verifyG3Sale` checks it
-against the buyer's own chain reads and names every departure.
+## Post an underwriter offer
+
+`g3Offer(instance, ask, owner, nowMs, sheets)` writes an offer from an ask: the
+feeds it backs, its size, its depth and term bands, its load over the reference
+sheet and its fill limits. It refuses an offer no sale could fill.
+`buildG3OfferPost(api, instance, offer, ownerStake, funding)` has the hosted
+builder write the posting transaction for the owner to sign. The offer sits at
+the Book's script address under the owner's own stake key, so the owner keeps
+the staking rewards on capital at risk.
+
+## Cancel a position
+
+`prepareG3BuyerCancel({ instance, position, wallet, koios })` builds the buyer's
+cancel of a position inside its cancel window and refunds 90% of the premium to
+the buyer.
+
+## The `aegis-book` CLI
+
+The same flows from a wallet directory (`public.json` and `mnemonic.txt`; the key
+never leaves the process and no transaction bytes are printed):
+
+```bash
+aegis-book whoami --network preview --wallet-dir DIR
+aegis-book quote  --network preview --wallet-dir DIR --instance ada --feed ADA/USD \
+                  --strike 300000 --coverage 50 --term-days 7 --api URL
+aegis-book buy    ...the quote's arguments... [--submit]
+aegis-book cancel --network preview --wallet-dir DIR --instance ada --position TX#IX [--submit]
+aegis-book post   --network preview --wallet-dir DIR --instance ada --feed ADA/USD \
+                  --size 500 --api URL [--submit]
+```
+
+Without `--submit` nothing is signed. The Koios token is read from
+`AEGIS_KOIOS_API_TOKEN`, never from the command line. `src/node/cli.ts` lists
+every flag.
+
+## Borrow and cover in one transaction
+
+`composeFluidBorrowWithCover` puts a FluidTokens V4 borrow and a Book
+underwrite on the loan it creates into one transaction: one signature, one fee.
 [`examples/fluid-borrow-with-cover.ts`](./examples/fluid-borrow-with-cover.ts)
-runs the borrow and the cover on preview as a dry run.
-
-**See [`PARTNERS.md`](./PARTNERS.md) for the full integration guide** and
-[`examples/`](./examples/) for MeshJS and Lucid walkthroughs.
+runs it on preview as a dry run by default.
 
 ## Also exported
 
-- `encodePolicyDatum` / `encodePoolDatum` / `decodePoolDatum` and the redeemer
-  encoders/decoders — indefinite-length Constr CBOR that survives a CIP-30
-  wallet round-trip byte-for-byte.
-- `barrierFloorBps` / `depegFloorBps` / `meetsBarrierFloor` — the validator-exact
-  premium floor table (integer, no floats).
-- `calculateFeeTotal` / `calculateProtocolFeeSplit` / `calculateTreasuryCut` —
-  the fee/treasury math the validator enforces to the lovelace.
-- `scriptEnterpriseAddress` / `keyAddress` — CIP-19 bech32 address encoders.
-- `hybridStakeAddress` / `scriptStakeAddress` — the zero-premium-cover
-  enrollment shapes: key-payment + script-stake base address (principal stays
-  spendable by the payment key; the per-enrollee premium_stake script governs
-  delegation and rewards) and the script reward account for account-state
-  reads. Take the script hash from the enroll build response's
-  `summary.premium_stake_hash`.
-- `decodeFearDatum` / `classifyFear` — read the on-chain AEGIS/FEAR index datum
-  (T7) and map a 0-100 score to its qualitative band.
-- `buildEventUnderwriteParts` / `decodeEventDatum` / `isTriggered` /
-  `quoteEventCover` (N2) — compose + settle event-class cover: a Barrier
-  underwrite bound to an EVENT_SLOT feed, the binary event-state decoder, the
-  `value ≤ strike` settlement predicate, and the barrier-quote re-export.
-- `readGenericData` — the shared Charli3 GenericData reader that backs both
-  `decodeFearDatum` and `decodeEventDatum` (zero deps).
-- Per-network frozen-manifest constants (`AEGIS_POOL_ADDRESS`, the canonical
-  oracle feed NFTs, ref-script UTxOs, …) for `mainnet` and `preprod`.
+- `decodeG3PolicyDatum`, `decodeG3LegDatum`, `g3SaleFacts`: read a position and
+  its legs back from chain.
+- `g3SheetCell`, `g3DepthBps`, `g3LegPremium`, `g3Charges`: the reference-sheet
+  lookup and the premium, fee and donation arithmetic the validators enforce.
+- `decodeTransaction`, `spliceVkeyWitnesses`, `minFee`, `minUtxo` and the rest
+  of `src/tx.ts`: Conway transaction decode, witness and pricing helpers.
+- `readFluidSuite`, `readFluidLoans`, `coverFluidLoan`: FluidTokens V4 loan reads
+  and the cover a loan asks for.
+- `decodeFearDatum`, `classifyFear`: the on-chain AEGIS/FEAR index datum and its
+  0-100 bands.
+
+## The pooled generation
+
+Releases up to `1.0.5-v4.0` targeted the earlier pooled generation, where one
+shared pool funded every policy. That generation sells no new cover. Its
+builders (`quoteForPosition`, `buildUnderwriteParts`, `buildAddLiquidityParts`,
+`buildRemoveLiquidityParts`, `buildEventUnderwriteParts`) are still exported
+for code written against those releases, and [`PARTNERS.md`](./PARTNERS.md)
+describes them. New integrations start from the Book client above.
 
 ## Conventions
 
-- Amounts are lovelace `bigint`; USD prices are 1e6-scaled `bigint`
-  (`$0.60` → `600_000n`).
-- The premium itself comes from the Aegis API (the exact actuarial GBM/hazard
-  price). The SDK is verify-only on pricing by design — re-deriving it in
-  floating point risks diverging below the integer on-chain floor.
+- Amounts are `bigint`. Lovelace and USDCx are six-decimal units; USD prices
+  are 1e6-scaled.
+- The premium comes from the Aegis API, which prices it from the reference
+  sheets. `verifyG3Sale` checks in integers that the sale charges what the quote
+  said.
 
 ## License
 

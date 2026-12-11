@@ -1,7 +1,7 @@
 {
   "name": "@fluxpointstudios/aegis-sdk",
   "version": "1.0.5-v4.0",
-  "description": "Aegis parametric insurance SDK for Cardano. Build insurance policy datums, calculate premiums, and compose Aegis outputs into your own transactions. The main entry has zero runtime dependencies; the Node entry (wallet-directory signer and CLI) uses @noble and @scure.",
+  "description": "TypeScript client for the Aegis Sovereign Book on Cardano: cover requests, quotes, sale verification, underwriter offers and cancels. The main entry has zero runtime dependencies; the Node entry (wallet-directory signer and CLI) uses @noble and @scure.",
   "main": "dist/cjs/index.js",
   "module": "dist/esm/index.js",
   "types": "dist/cjs/index.d.ts",
