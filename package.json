@@ -58,7 +58,7 @@
     "CHANGELOG.md"
   ],
   "dependencies": {
-    "@noble/curves": "1.9.1",
+    "@noble/curves": "1.9.7",
     "@noble/hashes": "1.8.0",
     "@scure/bip39": "1.6.0"
   },
